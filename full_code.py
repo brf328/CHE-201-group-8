@@ -66,33 +66,44 @@ def check_results(time, M, P, M0, k):
     return checks, mass_error, exact_error
 
 def correct_k(k, temperature):
-    activation_energy = 5000  # J/mol, a made-up value for teaching purposes
+    activation_energy = 31000  # J/mol, the value for Emulsion polymerization with diethylzinc (at 23 °C)
     R = 8.314  # J/(mol*K), the universal gas constant
     T_ref = 273.15  # K, reference temperature
     k_corrected = k * np.exp(-activation_energy / R * (1 / temperature - 1 / T_ref)) 
     return k_corrected
 
-def make_plot(time, M, P, M0, k_corrected, target, plot_choice, output_folder):
-    columns = 2 if plot_choice == "both" else 1
+def make_plot(time, M, P, M0, k_corrected, target, k, plot_choice, output_folder):
+    temperature = np.linspace(250, 500, 250)  # K, a range of temperatures for plotting
+    k_corrected_array = []
+    for i in range(len(temperature)):
+        k_corrected_array.append(correct_k(k, temperature[i]))  # adjust k for the range of temperatures
+    columns = 3 if plot_choice == "all" else 1
     fig, axes = plt.subplots(1, columns, figsize=(6 * columns, 4.5), squeeze=False)
-    if plot_choice in ["concentrations", "both"]:
+    if plot_choice in ["concentrations", "all"]:
         ax = axes[0, 0]
         ax.plot(time, M, label="Styrene monomer", linewidth=2)
         ax.plot(time, P, label="Polystyrene (monomer-derived mass)", linewidth=2)
         ax.set_ylabel("Mass concentration (g/L)")
+        ax.set_xlabel("Time (min)")
         ax.set_title("Monomer consumption and polymer formation")
-    if plot_choice in ["conversion", "both"]:
-        ax = axes[0, -1]
+    if plot_choice in ["conversion", "all"]:
+        ax = axes[0, 1] if plot_choice == "all" else axes[0, 0]
         ax.plot(time, 100 * (1 - M / M0), label="Monomer conversion", linewidth=2)
         ax.axhline(target, color="gray", linestyle="--", label=f"Target: {target:g}%")
         ax.set_ylabel("Conversion (%)")
         ax.set_ylim(0, 105)
-        ax.set_title("Conversion over time")
-    for ax in axes.flat:
         ax.set_xlabel("Time (min)")
+        ax.set_title("Conversion over time")
+    if plot_choice in ["rate constant vs temperature", "all"]:
+        ax = axes[0, 2] if plot_choice == "all" else axes[0, 0]
+        ax.plot(temperature, k_corrected_array, label="rate constant vs temperature", linewidth=2)
+        ax.set_ylabel("k (1/min)")
+        ax.set_xlabel("Temperature (K)")
+        ax.set_title("Rate constant vs temperature")
+    for ax in axes.flat:
         ax.grid(alpha=0.25)
         ax.legend(fontsize=8)
-    fig.suptitle(f"Styrene to polystyrene | illustrative k = {k:g} min^-1")
+    fig.suptitle(f"Styrene to polystyrene | illustrative k = {k_corrected:g} min^-1")
     fig.tight_layout()
     fig.savefig(output_folder / "polymer_plot.png", dpi=180)  # I save the plot before opening it
     plt.show()
@@ -108,11 +119,11 @@ M0 = get_number("Starting styrene concentration, g/L (0.001-1000)", 100.0, 0.001
 k = get_number("Effective rate constant at 273.15 K, 1/min, (0-1)", 0.05, 0, 1)
 end_time = get_number("Simulation time, min, (0.001-1000)", 60.0, 0.001, 1000)
 target = get_number("Target monomer conversion, %, (1-99.9)", 90.0, 1, 99.9)
-temperature = get_number("Temperature, K, (250-500)", 25.0, 250, 500)
+temperature = get_number("Temperature, K, (250-500)", 273.15, 250, 500)
 method = get_choice("Solver: 1 = RK45, 2 = RK23", {"1": "RK45", "2": "RK23"}, "1")
 plot_choice = get_choice(
-    "Plot: 1 = concentrations, 2 = conversion, 3 = both",
-    {"1": "concentrations", "2": "conversion", "3": "both"}, "3",
+    "Plot: 1 = concentrations, 2 = conversion, 3 = rate constant vs temperature, 4 = all",
+    {"1": "concentrations", "2": "conversion", "3": "rate constant vs temperature", "4": "all"}, "4",
 )  # these choices do not require changing the code
 k_corrected = correct_k(k, temperature)
 time, M, P = solve_model(M0, k_corrected, end_time, method)
@@ -158,4 +169,4 @@ report = "\n".join(lines)
 (output_folder / "quality_report.txt").write_text(report, encoding="utf-8")
 print("\n" + report)
 print(f"\nResults saved in: {output_folder}")
-make_plot(time, M, P, M0, k_corrected, target, plot_choice, output_folder)
+make_plot(time, M, P, M0, k_corrected, target, k, plot_choice, output_folder)
